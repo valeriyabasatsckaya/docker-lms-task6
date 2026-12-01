@@ -1,0 +1,70 @@
+name: Docker Compose check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  unit:
+    name: Юнит-тесты и проверка Compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Установить тестовые зависимости
+        run: python -m pip install -r requirements-dev.txt
+      - name: Запустить pytest
+        run: python -m pytest -q
+
+  compose-smoke:
+    name: Подъём стека и smoke-проверка
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Подготовить .env из примера
+        run: cp .env.example .env
+
+      - name: Проверить версию Compose
+        run: docker compose version
+
+      - name: Собрать и поднять сервисы
+        run: docker compose up --build -d
+
+      - name: Дождаться healthcheck API
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "API не стал здоровым"
+          docker compose logs
+          exit 1
+
+      - name: Smoke-сценарий: курс и урок
+        run: |
+          echo "--- создаём курс ---"
+          curl -fsS -X POST http://localhost:8000/courses \
+            -H 'Content-Type: application/json' \
+            -d '{"title":"Тестовый курс","description":"Проверка CI"}'
+          echo "--- добавляем урок в курс 1 ---"
+          curl -fsS -X POST http://localhost:8000/courses/1/lessons \
+            -H 'Content-Type: application/json' \
+            -d '{"title":"Урок из CI","content":"Материал"}'
+          echo "--- список уроков курса 1 ---"
+          curl -fsS http://localhost:8000/courses/1/lessons
+
+      - name: Состояние сервисов
+        run: docker compose ps
+
+      - name: Логи при Failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Остановить стек
+        if: always()
+        run: docker compose down -v
