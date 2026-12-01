@@ -45,7 +45,7 @@ jobs:
           docker compose logs
           exit 1
 
-      - name: Smoke-сценарий: курс и урок
+      - name: "Smoke-сценарий: курс и урок"
         run: |
           echo "--- создаём курс ---"
           curl -fsS -X POST http://localhost:8000/courses \
